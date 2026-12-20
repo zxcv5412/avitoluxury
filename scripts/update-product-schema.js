@@ -5,7 +5,7 @@ const path = require('path');
 // Import the MongoDB connection function from our app
 const connectMongoDB = async () => {
   try {
-    const mongoURI = process.env.MONGODB_URI || "mongodb+srv://Yash:8BQEkh4JaATCGblO@yash.pweao0h.mongodb.net/ecommerce";
+    const mongoURI = process.env.MONGODB_URI;
     
     await mongoose.connect(mongoURI);
     console.log("MongoDB connected successfully");
