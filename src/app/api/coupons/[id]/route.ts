@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Coupon from '../../../models/Coupon';
+import connectMongoDB from '@/app/lib/mongodb';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // Connect to MongoDB
 const connectMongo = async () => {
   try {
-    await mongoose.connect("mongodb+srv://Yash:8BQEkh4JaATCGblO@yash.pweao0h.mongodb.net/ecommerce");
-    console.log('MongoDB connected');
+    await connectMongoDB();
   } catch (error) {
     console.error('MongoDB connection failed:', error);
   }
@@ -23,6 +24,9 @@ export async function GET(
   request: NextRequest,
   context: RouteParams
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { id } = await context.params;
     await connectMongo();
@@ -43,6 +47,9 @@ export async function PUT(
   request: NextRequest,
   context: RouteParams
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { id } = await context.params;
     await connectMongo();
@@ -69,6 +76,9 @@ export async function DELETE(
   request: NextRequest,
   context: RouteParams
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { id } = await context.params;
     await connectMongo();

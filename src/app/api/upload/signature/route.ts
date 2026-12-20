@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 const cloudinary = require('cloudinary').v2;
 
@@ -10,6 +11,9 @@ cloudinary.config({
 });
 
 export async function GET(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { searchParams } = new URL(request.url);
     const folder = searchParams.get('folder') || 'product_videos';

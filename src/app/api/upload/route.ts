@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // Maximum file size (5MB for images, 50MB for videos)
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; 
@@ -16,6 +17,9 @@ cloudinary.config({
 });
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     console.log('Upload API called');
     const formData = await request.formData();
@@ -93,6 +97,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { searchParams } = new URL(request.url);
     const publicId = searchParams.get('publicId');

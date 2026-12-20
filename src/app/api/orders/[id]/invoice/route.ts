@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Order from '@/app/models/Order';
 import connectMongoDB from '@/app/lib/mongodb';
+import { isAdminRequest } from '@/app/lib/require-admin';
 import { cookies } from 'next/headers';
 
 // Function to generate invoice for delivered orders
@@ -14,7 +15,14 @@ export async function GET(
     console.log('Invoice API: Generating invoice for order ID:', id);
     
     // Get user ID from cookies
-    const userId = await getUserIdFromCookies(request);
+    let userId = await getUserIdFromCookies(request);
+
+    // Only a verified admin JWT may use the admin view; a forged userData cookie may not.
+    if (await isAdminRequest(request)) {
+      userId = 'admin-bypass-user-id';
+    } else if (userId === 'admin-bypass-user-id') {
+      userId = null;
+    }
     
     // Check if this is a public access request (via URL parameter)
     const url = new URL(request.url);

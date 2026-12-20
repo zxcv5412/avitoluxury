@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectToDatabase from '@/app/lib/mongodb';
 import Leadership from '@/app/models/Leadership';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 const updatedBios: Record<string, string> = {
   ceo: "Naresh Dadhich is the Managing Director and CEO of AVITO. He has over twelve years of experience in the fragrance industry. His goal for AVITO is simple: world-class perfumes made for the Indian market, in line with the Make in India vision.\n\nHe knows this market well, from distribution networks to regional tastes to what Indian customers actually look for. He also has a background in the hotel industry, retail and supply chain management, which helps him run the business end to end.\n\nHis main focus is Tier 2 and Tier 3 cities, which most brands ignore. He wants to bring internationally concentrated perfume oils to these cities at prices ordinary Indian households can afford.",
@@ -29,6 +30,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     await connectToDatabase();

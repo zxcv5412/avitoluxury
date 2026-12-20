@@ -2,15 +2,24 @@ import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Order from '@/app/models/Order';
 import connectMongoDB from '@/app/lib/mongodb';
+import { isAdminRequest } from '@/app/lib/require-admin';
 import { cookies } from 'next/headers';
 import User from '@/app/models/User';
 import Cart from '@/app/models/Cart';
 import Product from '@/app/models/Product';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // GET all orders
 export async function GET(request: Request) {
   try {
-    const userId = await getUserIdFromCookies();
+    let userId = await getUserIdFromCookies();
+
+    // Only a verified admin JWT may use the admin view; a forged userData cookie may not.
+    if (await isAdminRequest(request)) {
+      userId = 'admin-bypass-user-id';
+    } else if (userId === 'admin-bypass-user-id') {
+      userId = null;
+    }
     
     if (!userId) {
       return NextResponse.json({ 
@@ -111,6 +120,10 @@ export async function GET(request: Request) {
 
 // POST a new order
 export async function POST(request: Request) {
+  // The storefront creates orders through /api/checkout/create-order, which prices
+  // items on the server. This older endpoint trusts client prices, so admin only.
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     // Get user ID from cookies
     const cookie = request.headers.get('cookie') || '';
@@ -360,6 +373,9 @@ export async function POST(request: Request) {
 
 // API endpoint to update order status
 export async function PATCH(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { orderId, status } = await request.json();
     

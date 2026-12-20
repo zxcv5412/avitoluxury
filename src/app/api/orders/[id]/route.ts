@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Order from '@/app/models/Order';
 import connectMongoDB from '@/app/lib/mongodb';
+import { isAdminRequest } from '@/app/lib/require-admin';
 import { cookies } from 'next/headers';
 
 // Define a type for the order document
@@ -64,7 +65,14 @@ export async function GET(
     console.log('Order API: Fetching order with ID:', id);
     
     // Get user ID from cookies
-    const userId = await getUserIdFromCookies(request);
+    let userId = await getUserIdFromCookies(request);
+
+    // Only a verified admin JWT may use the admin view; a forged userData cookie may not.
+    if (await isAdminRequest(request)) {
+      userId = 'admin-bypass-user-id';
+    } else if (userId === 'admin-bypass-user-id') {
+      userId = null;
+    }
     
     if (!userId) {
       console.error('Order API: User not authenticated');
@@ -217,11 +225,10 @@ export async function PUT(
     const { id } = await params;
     
     // For order status updates, we might need admin privileges
-    const cookieStore = await cookies();
-    const adminToken = cookieStore.get('admin_token');
+    const isAdmin = await isAdminRequest(request);
     
-    // Regular users can only update their own orders with limited capabilities
-    if (!adminToken?.value && (!userId || !id)) {
+    // Order status, payment and delivery flags may only be changed by an admin
+    if (!isAdmin || !id) {
       return NextResponse.json({ 
         success: false, 
         error: 'Unauthorized' 
@@ -250,7 +257,7 @@ export async function PUT(
     }
     
     // If not admin, ensure user can only update their own orders
-    if (!adminToken?.value && order.user.toString() !== userId) {
+    if (!isAdmin && order.user?._id?.toString() !== userId && order.user?.toString() !== userId) {
       return NextResponse.json({ 
         success: false, 
         error: 'Unauthorized to update this order' 

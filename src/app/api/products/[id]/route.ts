@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import Product from '../../../models/Product';
 import connectMongoDB from '@/app/lib/mongodb';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // GET a single product by ID
 export async function GET(
@@ -69,6 +70,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     await connectMongoDB();
     // Get id directly from params
@@ -191,6 +195,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     await connectMongoDB();
     // Get id directly from params
