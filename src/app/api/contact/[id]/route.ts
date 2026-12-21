@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectMongoDB from '@/app/lib/mongodb';
 import Contact from '@/app/models/Contact';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 interface Params {
   params: Promise<{
@@ -10,6 +11,9 @@ interface Params {
 
 // GET request handler to fetch a single contact by ID
 export async function GET(request: NextRequest, { params }: Params) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { id } = await params;
     // Connect to the database
@@ -48,6 +52,9 @@ export async function GET(request: NextRequest, { params }: Params) {
 
 // PATCH request handler to update a contact's status
 export async function PATCH(request: NextRequest, { params }: Params) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     // Ensure params is awaited before accessing properties
     const { id } = await params;
@@ -110,6 +117,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
 // DELETE request handler to delete a contact
 export async function DELETE(request: NextRequest, { params }: Params) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     // Ensure params is awaited before accessing properties
     const { id } = await params;

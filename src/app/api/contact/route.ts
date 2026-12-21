@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import connectMongoDB from '@/app/lib/mongodb';
 import Contact from '@/app/models/Contact';
 import { sendContactFormEmail } from '@/app/lib/email-utils';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // POST request handler for form submissions
 export async function POST(request: NextRequest) {
@@ -75,6 +76,9 @@ export async function POST(request: NextRequest) {
 
 // GET request handler to get all contact submissions (for admin use)
 export async function GET(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     // Connect to the database
     await connectMongoDB();

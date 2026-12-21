@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server';
 import connectMongoDB from '@/app/lib/mongodb';
 import mongoose from 'mongoose';
 import { cookies } from 'next/headers';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // Connect to MongoDB
 const connectMongo = async () => {
   try {
-    await mongoose.connect("mongodb+srv://Yash:8BQEkh4JaATCGblO@yash.pweao0h.mongodb.net/ecommerce");
-    console.log('MongoDB connected');
+    await connectMongoDB();
   } catch (err) {
     console.error('MongoDB connection failed:', err);
   }
@@ -37,6 +37,9 @@ const COUPONS: Record<string, Coupon> = {
 
 // GET /api/coupons - Get all coupons (admin only)
 export async function GET(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     // In a real app, you would validate admin permissions here
     
@@ -56,6 +59,9 @@ export async function GET(request: Request) {
 
 // POST /api/coupons - Validate a coupon code
 export async function POST(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const { code } = await request.json();
     

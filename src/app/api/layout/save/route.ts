@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import connectMongoDB from '@/app/lib/mongodb';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // POST to save layout data
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const layoutData = await request.json();
     

@@ -9,10 +9,10 @@ import Product from '@/app/models/Product';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { userData, cartItems, subtotal, shippingCost, totalAmount } = body;
+    const { userData, cartItems, totalAmount } = body;
     
     // Validate input
-    if (!userData || !cartItems || cartItems.length === 0) {
+    if (!userData || !Array.isArray(cartItems) || cartItems.length === 0) {
       return NextResponse.json(
         { success: false, error: 'Invalid order data' },
         { status: 400 }
@@ -58,72 +58,76 @@ export async function POST(request: NextRequest) {
     // Generate tracking ID
     const trackingId = `ORD-${Math.floor(100000 + Math.random() * 900000)}`;
     
-    // Helper to determine true effective selling price
-    const getEffectivePrice = (item: any, dbProduct: any) => {
-      const itemP = Number(item.price) || 0;
-      const itemDP = Number(item.discountedPrice) || 0;
-      const itemCP = Number(item.comparePrice) || 0;
-
-      let effectivePrice = itemP;
-      if (itemDP > 0 && itemDP < itemP) {
-        effectivePrice = itemDP;
-      } else if (itemCP > 0 && itemCP < itemP) {
-        effectivePrice = itemCP;
-      }
-
-      // If DB product has discount information, verify / enforce
-      if (dbProduct) {
-        const prodP = Number(dbProduct.price) || 0;
-        const prodCP = Number(dbProduct.comparePrice) || 0;
-        const prodDP = Number(dbProduct.discountedPrice) || 0;
-
-        if (prodDP > 0 && prodDP < prodP && (effectivePrice >= prodP || effectivePrice > prodDP)) {
-          effectivePrice = prodDP;
-        } else if (prodCP > 0 && prodCP < prodP && (effectivePrice >= prodP || effectivePrice > prodCP)) {
-          effectivePrice = prodCP;
-        } else if (prodCP > 0 && prodP > 0 && prodCP > prodP && effectivePrice >= prodCP) {
-          effectivePrice = prodP;
-        }
-      }
-
-      return effectivePrice > 0 ? effectivePrice : itemP;
+    // All prices are worked out here from the database. Prices, subtotals and
+    // totals sent by the browser are ignored, so they cannot be tampered with.
+    // Selling price rule matches the storefront: comparePrice is the sale price
+    // when it is set and lower than price; otherwise price is charged.
+    const getSellingPrice = (dbProduct: any): number => {
+      const p = Number(dbProduct?.price) || 0;
+      const cp = Number(dbProduct?.comparePrice) || 0;
+      return cp > 0 && cp < p ? cp : p;
     };
 
-    // Create order items with product references
-    const orderItems = await Promise.all(cartItems.map(async (item: any) => {
-      // Find product in database to get reference safely
-      const isValidId = item._id && mongoose.Types.ObjectId.isValid(item._id);
-      const product = isValidId ? await Product.findById(item._id) as any : null;
-      
-      if (!product) {
-        console.log('Checkout API: Product not found by ID:', item._id, 'for item:', item.name);
-        // Try to find by name as fallback
-        const productByName = item.name ? await Product.findOne({ name: item.name }) as any : null;
-        if (productByName) {
-          console.log('Checkout API: Found product by name:', productByName.name);
-          return {
-            product: productByName._id,
-            name: item.name,
-            price: getEffectivePrice(item, productByName),
-            quantity: item.quantity,
-            image: item.image,
-            sku: productByName.sku || '',
-            productType: productByName.productType || '',
-            category: productByName.category || '',
-            subCategory: Array.isArray(productByName.subCategories) && productByName.subCategories.length > 0 
-              ? productByName.subCategories[0] 
-              : '',
-            volume: productByName.volume || '',
-            gender: productByName.gender || ''
-          };
-        }
+    // Custom 2ml 3-pack: sum of each fragrance's price (₹49 if missing), 15% off,
+    // matching CustomComboFloatingBar.
+    const COMBO_SLOTS = 3;
+    const COMBO_FALLBACK_ITEM_PRICE = 49;
+    const COMBO_DISCOUNT = 0.15;
 
-        // Custom Bundle Fallback
-        return {
+    const findProduct = async (id: any, name?: string) => {
+      if (id && mongoose.Types.ObjectId.isValid(String(id))) {
+        const byId = await Product.findById(String(id)) as any;
+        if (byId) return byId;
+      }
+      return name ? await Product.findOne({ name }) as any : null;
+    };
+
+    const productFields = (product: any) => ({
+      sku: product?.sku || '',
+      productType: product?.productType || '',
+      category: product?.category || '',
+      subCategory: Array.isArray(product?.subCategories) && product?.subCategories.length > 0
+        ? product.subCategories[0]
+        : '',
+      volume: product?.volume || '',
+      gender: product?.gender || ''
+    });
+
+    const orderItems: any[] = [];
+    for (const item of cartItems) {
+      const quantity = Math.floor(Number(item.quantity));
+      if (!Number.isFinite(quantity) || quantity < 1 || quantity > 99) {
+        return NextResponse.json(
+          { success: false, error: `Invalid quantity for ${item.name || 'an item'}` },
+          { status: 400 }
+        );
+      }
+
+      if (item.isBundle) {
+        const bundleItems = Array.isArray(item.bundleItems) ? item.bundleItems : [];
+        if (bundleItems.length !== COMBO_SLOTS) {
+          return NextResponse.json(
+            { success: false, error: 'A combo must contain exactly 3 fragrances' },
+            { status: 400 }
+          );
+        }
+        let base = 0;
+        for (const b of bundleItems) {
+          const bp = await findProduct(b?.id, b?.name);
+          if (!bp) {
+            return NextResponse.json(
+              { success: false, error: `${b?.name || 'A combo fragrance'} is no longer available. Please rebuild your combo.` },
+              { status: 400 }
+            );
+          }
+          base += Number(bp.price) || COMBO_FALLBACK_ITEM_PRICE;
+        }
+        const comboPrice = base - Math.round(base * COMBO_DISCOUNT);
+        orderItems.push({
           product: null,
           name: item.name,
-          price: getEffectivePrice(item, null),
-          quantity: item.quantity,
+          price: comboPrice,
+          quantity,
           image: item.image,
           sku: 'COMBO-2ML',
           productType: 'Discovery Set',
@@ -131,48 +135,41 @@ export async function POST(request: NextRequest) {
           subCategory: '2ml Combos',
           volume: '2ml',
           gender: 'Unisex',
-          isBundle: item.isBundle,
-          bundleItems: item.bundleItems
-        };
-      } else {
-        console.log('Checkout API: Found product details:', {
-          id: product._id.toString(),
-          name: product.name,
-          sku: product.sku,
-          productType: product.productType,
-          category: product.category,
-          subCategories: product.subCategories,
-          volume: product.volume
+          isBundle: true,
+          bundleItems
         });
+        continue;
       }
-      
-      return {
-        product: product ? product._id : null,
-        name: item.name,
-        price: getEffectivePrice(item, product),
-        quantity: item.quantity,
-        image: item.image,
-        sku: product?.sku || '',
-        productType: product?.productType || '',
-        category: product?.category || '',
-        subCategory: Array.isArray(product?.subCategories) && product?.subCategories.length > 0 
-          ? product?.subCategories[0] 
-          : '',
-        volume: product?.volume || '',
-        gender: product?.gender || '',
-        isBundle: item.isBundle,
-        bundleItems: item.bundleItems
-      };
-    }));
 
-    // Ensure shipping is ₹70 if subtotal < 500, or Free (0) if subtotal >= 500
-    const calculatedShipping = (subtotal >= 500) ? 0 : 70;
-    const finalShippingPrice = typeof shippingCost === 'number' && (shippingCost === 0 || shippingCost === 70) 
-      ? shippingCost 
-      : calculatedShipping;
+      const product = await findProduct(item._id, item.name);
+      if (!product) {
+        return NextResponse.json(
+          { success: false, error: `${item.name || 'An item in your cart'} is no longer available. Please remove it and try again.` },
+          { status: 400 }
+        );
+      }
+      orderItems.push({
+        product: product._id,
+        name: product.name || item.name,
+        price: getSellingPrice(product),
+        quantity,
+        image: item.image,
+        ...productFields(product)
+      });
+    }
+
+    const serverSubtotal = orderItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const finalShippingPrice = serverSubtotal >= 500 ? 0 : 70;
     const codFee = body.paymentMethod === 'COD' ? 50 : 0;
-    const finalTotalPrice = (totalAmount && totalAmount > 0) ? totalAmount : (subtotal + finalShippingPrice + codFee);
-    
+    const finalTotalPrice = serverSubtotal + finalShippingPrice + codFee;
+
+    if (Number(totalAmount) !== finalTotalPrice) {
+      console.warn('Checkout API: client total differs from server total', {
+        clientTotal: totalAmount,
+        serverTotal: finalTotalPrice
+      });
+    }
+
     // Create order
     const order = new Order({
       trackingId,
@@ -189,7 +186,7 @@ export async function POST(request: NextRequest) {
       },
       alternatePhone: userData.alternatePhone,
       paymentMethod: body.paymentMethod || 'Razorpay',
-      itemsPrice: subtotal,
+      itemsPrice: serverSubtotal,
       shippingPrice: finalShippingPrice,
       totalPrice: finalTotalPrice,
       isPaid: false,
@@ -202,7 +199,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       orderId: order._id.toString(),
-      trackingId
+      trackingId,
+      totalPrice: finalTotalPrice
     });
     
   } catch (error) {

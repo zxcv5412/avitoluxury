@@ -5,7 +5,7 @@ require('dotenv').config({ path: '.env.local' });
 async function connectToDatabase() {
   try {
     // Use the environment variable MONGODB_URI if available, otherwise fall back to direct URI
-    const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://avitoluxury:l2AuSv97J5FW4ZvU@freetester.667mr8b.mongodb.net/ecommerce';
+    const MONGODB_URI = process.env.MONGODB_URI;
 
     await mongoose.connect(MONGODB_URI, {
       useNewUrlParser: true,

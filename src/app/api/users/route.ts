@@ -3,9 +3,13 @@ import mongoose from 'mongoose';
 import User from '../../models/User';
 import connectMongoDB from '@/app/lib/mongodb';
 import { decrypt } from '@/app/lib/auth-utils';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // GET all users or a single user by ID
 export async function GET(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     // Check if requesting a specific user
     const url = new URL(request.url);
@@ -138,6 +142,9 @@ export async function GET(request: Request) {
 
 // POST a new user
 export async function POST(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     await connectMongoDB();
     const body = await request.json();
@@ -158,6 +165,9 @@ export async function POST(request: Request) {
 
 // DELETE a user by ID
 export async function DELETE(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const url = new URL(request.url);
     const id = url.searchParams.get('id');
@@ -217,6 +227,9 @@ export async function DELETE(request: Request) {
 
 // PATCH - update a user
 export async function PATCH(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const url = new URL(request.url);
     const id = url.searchParams.get('id');

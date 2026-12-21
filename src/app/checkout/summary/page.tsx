@@ -167,6 +167,9 @@ export default function CheckoutSummaryPage() {
       if (!orderData.success) {
         throw new Error(orderData.error || 'Failed to create order');
       }
+
+      // The server prices the order from the database; use its total from here on
+      const chargedTotal = typeof orderData.totalPrice === 'number' ? orderData.totalPrice : totalAmount;
       
       if (paymentMethod === 'COD') {
         // Clear cart
@@ -182,11 +185,11 @@ export default function CheckoutSummaryPage() {
         window.dispatchEvent(new Event('cart-updated'));
         
         // Redirect to payment success page for COD directly
-        router.push(`/checkout/payment?method=COD&trackingId=${orderData.trackingId}&amount=${totalAmount}`);
+        router.push(`/checkout/payment?method=COD&trackingId=${orderData.trackingId}&amount=${chargedTotal}`);
       } else {
         // Store order ID and amount in session storage
         sessionStorage.setItem('checkout_order_id', orderData.orderId);
-        sessionStorage.setItem('checkout_total_amount', totalAmount.toString());
+        sessionStorage.setItem('checkout_total_amount', chargedTotal.toString());
         
         // Redirect to payment page
         router.push('/checkout/payment');
@@ -194,7 +197,9 @@ export default function CheckoutSummaryPage() {
       
     } catch (error) {
       console.error('Error creating order:', error);
-      alert('An error occurred while processing your order. Please try again.');
+      alert(error instanceof Error && error.message
+        ? error.message
+        : 'An error occurred while processing your order. Please try again.');
     } finally {
       setIsLoading(false);
     }

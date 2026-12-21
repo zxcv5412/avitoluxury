@@ -5,6 +5,7 @@ import Product from '../../models/Product';
 import Subscriber from '../../models/Subscriber';
 import connectMongoDB from '@/app/lib/mongodb';
 import { sendProductNotificationEmail } from '@/app/lib/email-utils';
+import { requireAdmin } from '@/app/lib/require-admin';
 
 // GET all products with optional filtering
 export async function GET(request: NextRequest) {
@@ -82,6 +83,9 @@ export async function GET(request: NextRequest) {
 
 // POST a new product
 export async function POST(request: Request) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     // Authentication check
     const cookieStore = await cookies();
