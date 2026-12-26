@@ -32,7 +32,7 @@ export default function AboutUsPage() {
         {
           id: "track-order",
           question: "How can I track my order?",
-          answer: "Once your order is shipped, you'll receive a tracking link via email and SMS."
+          answer: "Open Track Order from the top of the page (or the menu on your phone), then enter your order ID and the phone number used for the order. Your order ID starts with ORD- and is shown when you place the order."
         }
       ]
     },

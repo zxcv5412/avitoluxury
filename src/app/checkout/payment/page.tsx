@@ -20,6 +20,7 @@ export default function PaymentPage() {
   const [paymentStatus, setPaymentStatus] = useState<'pending' | 'success' | 'failed'>('pending');
   const [trackingId, setTrackingId] = useState<string | null>(null);
   const [scriptLoaded, setScriptLoaded] = useState(false);
+  const [isCodOrder, setIsCodOrder] = useState(false);
   const [userDismissedModal, setUserDismissedModal] = useState(false);
   
   // Load order ID from session storage
@@ -31,6 +32,7 @@ export default function PaymentPage() {
       
       if (isCod && codTrackingId) {
         setPaymentStatus('success');
+        setIsCodOrder(true);
         setTrackingId(codTrackingId);
         setIsLoading(false);
 
@@ -292,7 +294,7 @@ export default function PaymentPage() {
             <div className="flex justify-center mb-4">
               <FiCheckCircle className="text-green-500 text-5xl" />
             </div>
-            <h2 className="text-xl font-medium mb-2">Payment Successful!</h2>
+            <h2 className="text-xl font-medium mb-2">{isCodOrder ? 'Order Placed!' : 'Payment Successful!'}</h2>
             <p className="text-gray-600 mb-6">Your order has been placed successfully.</p>
             
             {trackingId && (

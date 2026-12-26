@@ -5,6 +5,10 @@ import { v4 as uuidv4 } from 'uuid';
 import User from '@/app/models/User';
 import Order from '@/app/models/Order';
 import Product from '@/app/models/Product';
+import { sendOrderNotifications } from '@/app/lib/order-notifications';
+
+// Anyone can place a COD order without paying, so cap the texts one number can get
+const MAX_COD_SMS_PER_DAY = 3;
 
 export async function POST(request: NextRequest) {
   try {
@@ -195,6 +199,21 @@ export async function POST(request: NextRequest) {
     });
     
     await order.save();
+    
+    // Prepaid orders are confirmed once the payment is verified. COD has no
+    // payment step, so it is confirmed here.
+    if (order.paymentMethod === 'COD') {
+      const codOrdersToday = await Order.countDocuments({
+        'shippingAddress.phone': order.shippingAddress.phone,
+        paymentMethod: 'COD',
+        createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+      }).catch(() => 0); // the order is saved, so a failed count must not fail it
+      await sendOrderNotifications(order, {
+        email: user.email,
+        paymentId: 'Cash on Delivery',
+        sendSms: codOrdersToday <= MAX_COD_SMS_PER_DAY
+      });
+    }
     
     return NextResponse.json({
       success: true,

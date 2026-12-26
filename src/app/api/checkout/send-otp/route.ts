@@ -108,11 +108,6 @@ export async function POST(request: NextRequest) {
       { upsert: true, new: true }
     );
     
-    // For development, log the OTP if it was extracted
-    if (result.otp) {
-      console.log(`[DEV] OTP for ${phone}: ${result.otp}`);
-    }
-    
     return NextResponse.json({ success: true });
     
   } catch (error) {

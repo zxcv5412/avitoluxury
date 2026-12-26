@@ -43,12 +43,10 @@ export async function POST(request: NextRequest) {
     }
     
     try {
-      // Verify OTP with 2Factor API
+      // Verify OTP with 2Factor API. This URL holds the API key and the OTP: never log it.
       const verifyUrl = `https://2factor.in/API/V1/${apiKey}/SMS/VERIFY/${otpRecord.sessionId}/${otp}`;
-      console.log('Verifying OTP with URL:', verifyUrl);
-      
       const response = await axios.get(verifyUrl);
-      console.log('2Factor verification response:', JSON.stringify(response.data));
+      console.log('2Factor verification status:', response.data?.Status);
       
       if (response.data && response.data.Status === 'Success') {
         // Mark OTP as verified
@@ -63,7 +61,8 @@ export async function POST(request: NextRequest) {
         );
       }
     } catch (error) {
-      console.error('Error verifying OTP with 2Factor:', error);
+      // Log the message only: the full axios error includes the URL
+      console.error('Error verifying OTP with 2Factor:', error instanceof Error ? error.message : 'unknown error');
       
       // For development, if we have the OTP stored, verify it directly
       if (process.env.NODE_ENV === 'development' && otpRecord.otp && otpRecord.otp === otp) {

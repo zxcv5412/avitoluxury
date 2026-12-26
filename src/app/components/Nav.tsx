@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { FiMenu, FiX, FiChevronDown, FiSearch, FiShoppingBag } from 'react-icons/fi';
+import { FiMenu, FiX, FiChevronDown, FiSearch, FiShoppingBag, FiTruck } from 'react-icons/fi';
 import MiniCartWithModal from './MiniCartWithModal';
 
 // Define interfaces for component props and state
@@ -429,13 +429,13 @@ export default function Nav() {
         <div className="bg-[#0B0B0D] text-white py-2.5 text-[10px] xs:text-xs tracking-widest uppercase overflow-hidden whitespace-nowrap relative w-full select-none">
           <div className="flex w-max animate-marquee-loop">
             <div className="px-6 text-center">
-              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; ₹50 OFF ALL PREPAID ORDERS &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
             </div>
             <div className="px-6 text-center">
-              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; ₹50 OFF ALL PREPAID ORDERS &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
             </div>
             <div className="px-6 text-center">
-              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; ₹50 OFF ALL PREPAID ORDERS &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
             </div>
           </div>
           <style dangerouslySetInnerHTML={{ __html: `
@@ -481,6 +481,16 @@ export default function Nav() {
             </div>
             {/* Cart & Menu (right) */}
             <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center space-x-1 xs:space-x-2">
+              {/* On phones, Track Order is in the menu */}
+              {navItems.track && (
+                <Link
+                  href="/order-tracking"
+                  className="hidden md:flex items-center gap-2 text-gray-700 hover:text-black p-2 rounded-full hover:bg-gray-100 transition-colors duration-300"
+                >
+                  <FiTruck size={20} aria-hidden="true" />
+                  <span className="text-xs font-medium whitespace-nowrap">Track Order</span>
+                </Link>
+              )}
               {componentSettings.miniCart && (
                 <button
                   onClick={toggleMiniCart}
