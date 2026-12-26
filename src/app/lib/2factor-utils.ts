@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { maskPhone } from './sms-utils';
 
 // Generate a random 6-digit OTP (for fallback only)
 export function generateOTP(): string {
@@ -15,15 +16,15 @@ export async function sendOTP(phoneNumber: string): Promise<{ success: boolean; 
       return { success: false };
     }
 
-    // Format the API URL correctly with the API key
+    // This URL holds the API key: never log it
     const apiUrl = `https://2factor.in/API/V1/${apiKey}/SMS/${phoneNumber}/AUTOGEN/OTP1`;
 
-    console.log('Sending OTP via 2factor to:', phoneNumber);
+    console.log('Sending OTP via 2factor to:', maskPhone(phoneNumber));
 
     // Send the request to 2factor API
     const response = await axios.get(apiUrl);
 
-    console.log('2factor API response:', JSON.stringify(response.data));
+    console.log('2factor API status:', response.data?.Status);
 
     // Check if the request was successful
     if (response.data && response.data.Status === 'Success') {
@@ -35,7 +36,6 @@ export async function sendOTP(phoneNumber: string): Promise<{ success: boolean; 
         const match = response.data.Details.match(/OTP is (\d+)/);
         if (match && match[1]) {
           otp = match[1];
-          console.log('Extracted OTP from response:', otp);
         }
       }
       
@@ -49,7 +49,8 @@ export async function sendOTP(phoneNumber: string): Promise<{ success: boolean; 
       return { success: false };
     }
   } catch (error) {
-    console.error('Error sending OTP via 2factor:', error);
+    // Log the message only: the full axios error includes the URL
+    console.error('Error sending OTP via 2factor:', error instanceof Error ? error.message : 'unknown error');
     return { success: false };
   }
 } 

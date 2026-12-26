@@ -6,6 +6,9 @@ export const generateOTP = (): string => {
   return Math.floor(100000 + Math.random() * 900000).toString();
 };
 
+// Show only the last 4 digits of a phone number in logs
+export const maskPhone = (phone: string): string => `******${String(phone || '').slice(-4)}`;
+
 // Format phone number for 2Factor.in API (ensure proper format)
 export const formatPhoneNumber = (phoneNumber: string): string => {
   if (!phoneNumber) {
@@ -32,7 +35,7 @@ export const formatPhoneNumber = (phoneNumber: string): string => {
   }
 
   // Return the digits as is if not empty
-  console.warn('Unusual phone number format:', phoneNumber, 'digits:', digits);
+  console.warn('Unusual phone number format:', maskPhone(digits));
   return digits;
 };
 
@@ -128,25 +131,24 @@ export const send2FactorSMS = async (
     // Format phone number (remove country code if present)
     const formattedPhone = formatPhoneNumber(phone);
 
-    console.log('Sending SMS to:', formattedPhone);
+    console.log('Sending SMS to:', maskPhone(formattedPhone));
     console.log('Using sender ID:', sender);
     console.log('Using template name:', templateName);
 
     // Prepare the data for the template
+    // 2Factor's template API needs these exact capitals, e.g. 'To' not 'to'
     const formData = new URLSearchParams();
     formData.append('module', 'TRANS_SMS');
     formData.append('apikey', apiKey || '');
-    formData.append('to', formattedPhone);
-    formData.append('from', sender);
-    formData.append('templatename', templateName);
+    formData.append('To', formattedPhone);
+    formData.append('From', sender);
+    formData.append('TemplateName', templateName);
 
     // If order data is provided, use it for variables
     if (orderData) {
-      formData.append('var1', orderData.amount.toString());
-      formData.append('var2', orderData.trackingId);
+      formData.append('VAR1', orderData.amount.toString());
+      formData.append('VAR2', orderData.trackingId);
     }
-
-    console.log('Sending with template variables:', Object.fromEntries(formData));
 
     // Make the API call
     const response = await fetch('https://2factor.in/API/V1/' + apiKey + '/ADDON_SERVICES/SEND/TSMS', {
@@ -198,21 +200,22 @@ export const sendOrderConfirmationSMS = async (
       return false;
     }
 
-    console.log('Sending order confirmation SMS to:', formattedPhone);
+    console.log('Sending order confirmation SMS to:', maskPhone(formattedPhone));
 
     // Order confirmation message
     const message = `Dear Customer,We have received your order successfully for Rs. ${totalAmount}. Your order ID is ${trackingId}. You can track your order here: https://avitoluxury.in/order-tracking. Thanks for choosing Avito Luxury.-Varnika Enterprises`;
 
     // Try template SMS first
     try {
+      // 2Factor's template API needs these exact capitals, e.g. 'To' not 'to'
       const formData = new URLSearchParams();
       formData.append('module', 'TRANS_SMS');
       formData.append('apikey', apiKey || '');
-      formData.append('to', formattedPhone);
-      formData.append('from', sender);
-      formData.append('templatename', templateName);
-      formData.append('var1', totalAmount.toString());
-      formData.append('var2', trackingId);
+      formData.append('To', formattedPhone);
+      formData.append('From', sender);
+      formData.append('TemplateName', templateName);
+      formData.append('VAR1', totalAmount.toString());
+      formData.append('VAR2', trackingId);
 
       const templateResponse = await fetch('https://2factor.in/API/V1/' + apiKey + '/ADDON_SERVICES/SEND/TSMS', {
         method: 'POST',
@@ -304,11 +307,11 @@ export const sendOrderDeliveredSMS = async (
 
     const phoneForR1 = formatPhoneForR1(phone);
     if (!phoneForR1 || phoneForR1.length !== 10) {
-      console.error('Phone number is invalid:', phone, 'formatted:', phoneForR1);
+      console.error('Phone number is invalid:', maskPhone(phone));
       return false;
     }
 
-    console.log('Sending delivery SMS to:', phoneForR1, 'for order:', trackingId);
+    console.log('Sending delivery SMS to:', maskPhone(phoneForR1), 'for order:', trackingId);
 
     // Delivery notification message
     const message = `Hello, Your order has been delivered successfully! View your invoice: https://avitoluxury.in/invoice/${trackingId}. Thank you for shopping with Avito Luxury - Varnika Enterprises.`;
@@ -316,13 +319,14 @@ export const sendOrderDeliveredSMS = async (
     // Method 1: Try template SMS with AVITOS sender
     try {
       console.log('Trying template SMS with AVITOS sender...');
+      // 2Factor's template API needs these exact capitals, e.g. 'To' not 'to'
       const templateFormData = new URLSearchParams();
       templateFormData.append('module', 'TRANS_SMS');
       templateFormData.append('apikey', apiKey);
-      templateFormData.append('to', phoneForR1);
-      templateFormData.append('from', 'AVITOS');
-      templateFormData.append('templatename', 'Avito delivery');
-      templateFormData.append('var1', trackingId);
+      templateFormData.append('To', phoneForR1);
+      templateFormData.append('From', 'AVITOS');
+      templateFormData.append('TemplateName', 'Avito delivery');
+      templateFormData.append('VAR1', trackingId);
 
       const templateResponse = await fetch('https://2factor.in/API/V1/' + apiKey + '/ADDON_SERVICES/SEND/TSMS', {
         method: 'POST',
@@ -344,13 +348,14 @@ export const sendOrderDeliveredSMS = async (
     // Method 2: Try template SMS with AVIOS sender
     try {
       console.log('Trying template SMS with AVIOS sender...');
+      // 2Factor's template API needs these exact capitals, e.g. 'To' not 'to'
       const templateFormData = new URLSearchParams();
       templateFormData.append('module', 'TRANS_SMS');
       templateFormData.append('apikey', apiKey);
-      templateFormData.append('to', phoneForR1);
-      templateFormData.append('from', 'AVIOS');
-      templateFormData.append('templatename', 'Avito delivery');
-      templateFormData.append('var1', trackingId);
+      templateFormData.append('To', phoneForR1);
+      templateFormData.append('From', 'AVIOS');
+      templateFormData.append('TemplateName', 'Avito delivery');
+      templateFormData.append('VAR1', trackingId);
 
       const templateResponse = await fetch('https://2factor.in/API/V1/' + apiKey + '/ADDON_SERVICES/SEND/TSMS', {
         method: 'POST',
@@ -423,7 +428,7 @@ export const sendOrderDeliveredSMS = async (
       console.error('R1 API with AVIOS failed:', error);
     }
 
-    console.log('All delivery SMS methods failed for phone:', phone);
+    console.log('All delivery SMS methods failed for phone:', maskPhone(phone));
     return false;
   } catch (error) {
     console.error('Error sending order delivered SMS:', error);
