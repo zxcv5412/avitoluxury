@@ -429,13 +429,13 @@ export default function Nav() {
         <div className="bg-[#0B0B0D] text-white py-2.5 text-[10px] xs:text-xs tracking-widest uppercase overflow-hidden whitespace-nowrap relative w-full select-none">
           <div className="flex w-max animate-marquee-loop">
             <div className="px-6 text-center">
-              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; ₹50 OFF ALL PREPAID ORDERS &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
             </div>
             <div className="px-6 text-center">
-              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; ₹50 OFF ALL PREPAID ORDERS &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
             </div>
             <div className="px-6 text-center">
-              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; ₹50 OFF ALL PREPAID ORDERS &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+              FREE DELIVERY ABOVE ₹500 &nbsp;|&nbsp; COD AVAILABLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
             </div>
           </div>
           <style dangerouslySetInnerHTML={{ __html: `
