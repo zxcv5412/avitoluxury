@@ -94,8 +94,13 @@ export default function Footer() {
           
           {/* Policies Section - Centered */}
           <div className="col-span-1 flex flex-col items-center">
-            <h3 className="text-lg font-medium mb-4">Policies</h3>
+            <h3 className="text-lg font-medium mb-4">Help &amp; Policies</h3>
             <ul className="space-y-2 text-center">
+              <li>
+                <Link href="/order-tracking" className="text-gray-600 hover:text-black text-sm">
+                  Track Order
+                </Link>
+              </li>
               <li>
                 <Link href="/contact" className="text-gray-600 hover:text-black text-sm">
                   Contact Information

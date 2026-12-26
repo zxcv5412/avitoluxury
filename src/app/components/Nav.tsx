@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { FiMenu, FiX, FiChevronDown, FiSearch, FiShoppingBag } from 'react-icons/fi';
+import { FiMenu, FiX, FiChevronDown, FiSearch, FiShoppingBag, FiTruck } from 'react-icons/fi';
 import MiniCartWithModal from './MiniCartWithModal';
 
 // Define interfaces for component props and state
@@ -481,6 +481,16 @@ export default function Nav() {
             </div>
             {/* Cart & Menu (right) */}
             <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center space-x-1 xs:space-x-2">
+              {/* On phones, Track Order is in the menu */}
+              {navItems.track && (
+                <Link
+                  href="/order-tracking"
+                  className="hidden md:flex items-center gap-2 text-gray-700 hover:text-black p-2 rounded-full hover:bg-gray-100 transition-colors duration-300"
+                >
+                  <FiTruck size={20} aria-hidden="true" />
+                  <span className="text-xs font-medium whitespace-nowrap">Track Order</span>
+                </Link>
+              )}
               {componentSettings.miniCart && (
                 <button
                   onClick={toggleMiniCart}
