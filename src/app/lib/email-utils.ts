@@ -282,6 +282,9 @@ export const sendOrderConfirmationEmail = async (
       }
     });
 
+    // COD money has not been received yet, so the email must not say it has
+    const isCod = orderData.payment.method === 'COD';
+
     // Process order items to create HTML rows
     const itemRows = orderData.order.items.map(item => `
       <tr style="border-bottom: 1px solid #ddd;">
@@ -303,7 +306,9 @@ export const sendOrderConfirmationEmail = async (
     const mailOptions = {
       from: `AVITO LUXURY Order <${process.env.EMAIL_USER || 'info@avitoluxury.in'}>`,
       to: process.env.EMAIL_RECIPIENT || 'avitoluxury@gmail.com',
-      subject: `New Order Received - Payment Successful`,
+      subject: isCod
+        ? `New COD Order - Collect ₹${orderData.payment.amount} on Delivery`
+        : `New Order Received - Payment Successful`,
       html: `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -321,7 +326,9 @@ export const sendOrderConfirmationEmail = async (
           <tr>
             <td>
               <h2 style="margin-top: 0; color: #2c3e50;">🛒 New Order Received</h2>
-              <p style="margin-bottom: 20px;">A new order has been placed and payment has been successfully received. Please find the order details below:</p>
+              <p style="margin-bottom: 20px;">${isCod
+                ? 'A new Cash on Delivery order has been placed. Payment has not been received yet.'
+                : 'A new order has been placed and payment has been successfully received.'} Please find the order details below:</p>
             </td>
           </tr>
 
@@ -397,7 +404,7 @@ export const sendOrderConfirmationEmail = async (
                   <td>${orderData.payment.id}</td>
                 </tr>
                 <tr>
-                  <td><strong>Amount Paid:</strong></td>
+                  <td><strong>${isCod ? 'Amount to Collect' : 'Amount Paid'}:</strong></td>
                   <td>₹${orderData.payment.amount}</td>
                 </tr>
                 <tr>
