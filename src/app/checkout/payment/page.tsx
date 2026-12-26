@@ -111,6 +111,14 @@ export default function PaymentPage() {
         throw new Error(data.error || 'Failed to initialize payment');
       }
       
+      // Prefill from the details typed at checkout, which are kept in this browser
+      let customer: { fullName?: string; email?: string; phone?: string } = {};
+      try {
+        customer = JSON.parse(sessionStorage.getItem('checkout_form_data') || '{}') || {};
+      } catch {
+        // Razorpay asks for the details instead
+      }
+
       // Create Razorpay options
       const options = {
         key: data.key_id,
@@ -123,9 +131,9 @@ export default function PaymentPage() {
           handlePaymentSuccess(response);
         },
         prefill: {
-          name: data.customerName,
-          email: data.customerEmail,
-          contact: data.customerPhone
+          name: customer.fullName || '',
+          email: customer.email || '',
+          contact: customer.phone || ''
         },
         notes: {
           orderId: orderId
@@ -175,8 +183,8 @@ export default function PaymentPage() {
         // Hide account section
         remember_customer: false,
         readonly: {
-          email: true,
-          contact: true
+          email: Boolean(customer.email),
+          contact: Boolean(customer.phone)
         },
         hide_account_section: true
       };

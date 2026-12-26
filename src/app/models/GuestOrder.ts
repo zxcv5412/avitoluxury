@@ -103,7 +103,8 @@ const GuestOrderSchema = new Schema({
     id: String,
     status: String,
     update_time: String,
-    email_address: String
+    email_address: String,
+    razorpayOrderId: String
   },
   itemsPrice: {
     type: Number,
