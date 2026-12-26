@@ -54,8 +54,8 @@ export default function TrackOrderPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     
-    if (!orderId && !phone) {
-      setError('Please enter either an order ID or phone number');
+    if (!orderId.trim() || phone.length !== 10) {
+      setError('Please enter your order ID and the 10-digit phone number used for the order');
       return;
     }
     
@@ -67,8 +67,8 @@ export default function TrackOrderPage() {
       const trimmedOrderId = orderId.trim();
       const trimmedPhone = phone.trim();
       const queryParams = new URLSearchParams();
-      if (trimmedOrderId) queryParams.append('id', trimmedOrderId);
-      if (trimmedPhone) queryParams.append('phone', trimmedPhone);
+      queryParams.append('id', trimmedOrderId);
+      queryParams.append('phone', trimmedPhone);
       
       // Fetch order details
       const response = await fetch(`/api/guest-orders?${queryParams.toString()}`, {
@@ -77,34 +77,13 @@ export default function TrackOrderPage() {
         }
       });
       
-      if (!response.ok) {
-        throw new Error('Failed to fetch order details');
-      }
-      
       const data = await response.json();
       
       if (!data.success) {
         throw new Error(data.error || 'Order not found');
       }
       
-      if (orderId) {
-        // If searching by ID, we expect a single order
-        setOrder(data.order);
-      } else {
-        // If searching by phone, we might get multiple orders
-        // For simplicity, just show the most recent one
-        const orders = data.orders || [];
-        if (orders.length === 0) {
-          throw new Error('No orders found for this phone number');
-        }
-        
-        // Sort by date (newest first) and take the first one
-        const sortedOrders = orders.sort((a: GuestOrder, b: GuestOrder) => 
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-        
-        setOrder(sortedOrders[0]);
-      }
+      setOrder(data.order);
       
     } catch (error: any) {
       console.error('Error fetching order:', error);
@@ -114,13 +93,6 @@ export default function TrackOrderPage() {
       setLoading(false);
     }
   };
-  
-  // Automatically search if order ID is provided in URL
-  useState(() => {
-    if (initialOrderId) {
-      handleSubmit(new Event('submit') as any);
-    }
-  });
   
   return (
     <div className="bg-gray-50 min-h-screen py-12">
@@ -144,11 +116,9 @@ export default function TrackOrderPage() {
                 />
               </div>
               
-              <div className="text-center text-gray-500 text-sm">OR</div>
-              
               <div>
                 <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
-                  Phone Number
+                  Phone number used for the order
                 </label>
                 <input
                   type="text"

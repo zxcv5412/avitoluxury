@@ -4,6 +4,7 @@ import { connectToDatabase } from '@/app/lib/db-connect';
 import Order from '@/app/models/Order';
 import GuestOrder from '@/app/models/GuestOrder';
 import User from '@/app/models/User';
+import { exactMatch, normalizePhone, phoneMatches } from '@/app/lib/order-access';
 
 export async function GET(request: NextRequest) {
   try {
@@ -18,6 +19,14 @@ export async function GET(request: NextRequest) {
     }
 
     const trackingId = trackingIdParam.trim();
+    const phone = url.searchParams.get('phone');
+
+    if (!normalizePhone(phone)) {
+      return NextResponse.json(
+        { success: false, error: 'Enter the 10-digit phone number used for this order' },
+        { status: 400 }
+      );
+    }
     
     // Connect to database
     await connectToDatabase();
@@ -27,8 +36,7 @@ export async function GET(request: NextRequest) {
     // Find order by tracking ID or orderId or _id in Order collection
     let order: any = await Order.findOne({
       $or: [
-        { trackingId },
-        { trackingId: new RegExp(`^${trackingId}$`, 'i') },
+        { trackingId: exactMatch(trackingId) },
         { orderId: trackingId },
         ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(trackingId) }] : [])
       ]
@@ -38,13 +46,12 @@ export async function GET(request: NextRequest) {
     if (!order) {
       const guestOrder: any = await GuestOrder.findOne({
         $or: [
-          { trackingNumber: trackingId },
-          { trackingNumber: new RegExp(`^${trackingId}$`, 'i') },
+          { trackingNumber: exactMatch(trackingId) },
           ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(trackingId) }] : [])
         ]
       });
 
-      if (guestOrder) {
+      if (guestOrder && phoneMatches(phone, guestOrder.customerInfo?.phone)) {
         const orderNumber = guestOrder.trackingNumber || `ORD-${guestOrder._id.toString().slice(-8)}`;
         return NextResponse.json({
           success: true,
@@ -79,7 +86,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    if (!order) {
+    // Same answer for "no such order" and "wrong phone", so neither can be guessed
+    if (!order || !phoneMatches(phone, order.shippingAddress?.phone, order.alternatePhone)) {
       return NextResponse.json(
         { success: false, error: 'Order not found' },
         { status: 404 }

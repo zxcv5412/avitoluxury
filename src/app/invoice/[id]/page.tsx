@@ -10,43 +10,47 @@ export default function PublicInvoicePage() {
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [phone, setPhone] = useState('');
 
-  useEffect(() => {
-    const fetchInvoice = async () => {
-      try {
-        setLoading(true);
-        // Try with public access first
-        let response = await fetch(`/api/orders/${id}/invoice?public=true`);
-        
-        if (!response.ok) {
-          // If public access fails, try authenticated access
-          response = await fetch(`/api/orders/${id}/invoice`);
-        }
-        
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.error || 'Failed to load invoice');
-        }
-        
-        const data = await response.json();
-        
-        if (!data.success || !data.invoice) {
-          throw new Error(data.error || 'Failed to load invoice');
-        }
-        
+  const fetchInvoice = async (phoneNumber?: string) => {
+    try {
+      setLoading(true);
+      setError('');
+      const query = phoneNumber ? `?phone=${encodeURIComponent(phoneNumber)}` : '';
+      const response = await fetch(`/api/orders/${id}/invoice${query}`);
+      const data = await response.json().catch(() => ({}));
+      
+      if (response.ok && data.success && data.invoice) {
         setInvoice(data.invoice);
-      } catch (err: any) {
-        console.error('Error fetching invoice:', err);
-        setError(err.message || 'Failed to load invoice. Please try again later.');
-      } finally {
-        setLoading(false);
+      } else if (phoneNumber) {
+        setError(response.status === 404
+          ? 'No order matches this link and phone number. Please check the number and try again.'
+          : 'Failed to load invoice. Please try again later.');
       }
-    };
-    
+      // Without a phone number a refusal is expected: the form below asks for it
+    } catch (err) {
+      console.error('Error fetching invoice:', err);
+      setError('Failed to load invoice. Please try again later.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Opens straight away for a signed-in admin or the customer who owns the order
+  useEffect(() => {
     if (id) {
       fetchInvoice();
     }
   }, [id]);
+
+  const handlePhoneSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (phone.length !== 10) {
+      setError('Please enter a 10-digit phone number.');
+      return;
+    }
+    fetchInvoice(phone);
+  };
 
   const handlePrint = () => {
     window.print();
@@ -79,22 +83,36 @@ export default function PublicInvoicePage() {
     );
   }
 
-  if (error) {
+  if (!invoice) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 p-4">
-        <div className="bg-white p-6 rounded-lg shadow-lg max-w-lg w-full">
-          <h1 className="text-2xl font-bold text-red-600 mb-4">Error</h1>
-          <p className="text-gray-700">{error}</p>
-          <p className="mt-4 text-gray-600">
-            If you believe this is a mistake, please contact our customer support.
+        <form onSubmit={handlePhoneSubmit} className="bg-white p-6 rounded-lg shadow-lg max-w-lg w-full">
+          <h1 className="text-2xl font-bold text-gray-800 mb-2">View your invoice</h1>
+          <p className="text-gray-600 mb-4">
+            To keep your details private, enter the phone number used for this order.
           </p>
-        </div>
+          <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
+            Phone number
+          </label>
+          <input
+            type="tel"
+            id="phone"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value.replace(/\D/g, '').slice(-10));
+              setError('');
+            }}
+            placeholder="10-digit phone number"
+            autoComplete="tel-national"
+            className="w-full p-3 border border-gray-300 rounded-md"
+          />
+          {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+          <button type="submit" className="mt-4 w-full py-3 bg-black text-white rounded-md hover:bg-gray-800">
+            View invoice
+          </button>
+        </form>
       </div>
     );
-  }
-
-  if (!invoice) {
-    return null;
   }
 
   return (

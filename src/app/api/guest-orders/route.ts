@@ -6,6 +6,7 @@ import Order from '@/app/models/Order';
 import User from '@/app/models/User';
 import OTP from '@/app/models/OTP';
 import Product from '@/app/models/Product';
+import { exactMatch, normalizePhone, phoneMatches } from '@/app/lib/order-access';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,8 +15,7 @@ export async function POST(request: NextRequest) {
       customerInfo,
       shippingAddress,
       items,
-      paymentMethod,
-      paymentResult
+      paymentMethod
     } = await request.json();
     
     // Validate required fields
@@ -160,7 +160,6 @@ export async function POST(request: NextRequest) {
       itemsPrice,
       shippingPrice,
       totalPrice,
-      paymentResult: paymentResult || null,
       isPaid: false,
       isDelivered: false
     });
@@ -190,6 +189,14 @@ export async function GET(request: NextRequest) {
     const url = new URL(request.url);
     const phone = url.searchParams.get('phone')?.trim();
     const id = url.searchParams.get('id')?.trim();
+    
+    // Both are needed: either one alone would show a stranger's name and address
+    if (!id || !normalizePhone(phone)) {
+      return NextResponse.json({ 
+        success: false, 
+        error: 'Enter both the order ID and the 10-digit phone number used for the order' 
+      }, { status: 400 });
+    }
     
     await connectToDatabase();
     
@@ -229,76 +236,38 @@ export async function GET(request: NextRequest) {
       };
     };
 
-    // If ID is provided, search Order first, then GuestOrder
-    if (id) {
-      const isObjectId = mongoose.Types.ObjectId.isValid(id);
-      let order = await Order.findOne({
+    // Search Order first, then GuestOrder
+    const isObjectId = mongoose.Types.ObjectId.isValid(id);
+    let order = await Order.findOne({
+      $or: [
+        { trackingId: exactMatch(id) },
+        { orderId: id },
+        ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(id) }] : [])
+      ]
+    }).populate('user', 'email name').lean();
+
+    if (!order) {
+      order = await GuestOrder.findOne({
         $or: [
-          { trackingId: id },
-          { trackingId: new RegExp(`^${id}$`, 'i') },
-          { orderId: id },
+          { trackingNumber: exactMatch(id) },
           ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(id) }] : [])
         ]
-      }).populate('user', 'email name').lean();
-
-      if (!order) {
-        order = await GuestOrder.findOne({
-          $or: [
-            { trackingNumber: id },
-            { trackingNumber: new RegExp(`^${id}$`, 'i') },
-            ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(id) }] : [])
-          ]
-        }).lean();
-      }
-
-      if (!order) {
-        return NextResponse.json({ 
-          success: false, 
-          error: 'Order not found' 
-        }, { status: 404 });
-      }
-
-      return NextResponse.json({
-        success: true,
-        order: formatOrder(order)
-      });
+      }).lean();
     }
 
-    // If phone is provided, search Order first, then GuestOrder
-    if (phone) {
-      const sanitizedPhone = phone.replace(/\D/g, '');
-      const last10 = sanitizedPhone.slice(-10);
-
-      const orders = await Order.find({
-        $or: [
-          { 'shippingAddress.phone': phone },
-          ...(last10 ? [{ 'shippingAddress.phone': new RegExp(last10) }] : []),
-          { alternatePhone: phone },
-          ...(last10 ? [{ alternatePhone: new RegExp(last10) }] : [])
-        ]
-      }).sort({ createdAt: -1 }).populate('user', 'email name').lean();
-
-      const guestOrders = await GuestOrder.find({
-        $or: [
-          { 'customerInfo.phone': phone },
-          ...(last10 ? [{ 'customerInfo.phone': new RegExp(last10) }] : [])
-        ]
-      }).sort({ createdAt: -1 }).lean();
-
-      const combined = [...orders, ...guestOrders].map(formatOrder);
-      combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-      return NextResponse.json({
-        success: true,
-        orders: combined
-      });
+    // Same answer for "no such order" and "wrong phone", so neither can be guessed
+    const found = order as any;
+    if (!found || !phoneMatches(phone, found.shippingAddress?.phone, found.customerInfo?.phone, found.alternatePhone)) {
+      return NextResponse.json({ 
+        success: false, 
+        error: 'Order not found' 
+      }, { status: 404 });
     }
 
-    // If no parameters, return error
-    return NextResponse.json({ 
-      success: false, 
-      error: 'Missing required parameters' 
-    }, { status: 400 });
+    return NextResponse.json({
+      success: true,
+      order: formatOrder(found)
+    });
     
   } catch (error) {
     console.error('Error fetching guest orders:', error);
