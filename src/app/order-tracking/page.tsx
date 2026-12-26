@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { FiSearch, FiLoader, FiAlertCircle, FiCheckCircle, FiPackage, FiTruck } from 'react-icons/fi';
 import Image from 'next/image';
@@ -35,16 +35,10 @@ export default function OrderTrackingPage() {
   const trackingIdFromUrl = searchParams ? searchParams.get('tracking_id') || '' : '';
   
   const [trackingId, setTrackingId] = useState(trackingIdFromUrl || '');
+  const [phone, setPhone] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [orderDetails, setOrderDetails] = useState<OrderDetails | null>(null);
-  
-  // Fetch order details if tracking ID is in URL
-  useEffect(() => {
-    if (trackingIdFromUrl) {
-      fetchOrderDetails(trackingIdFromUrl);
-    }
-  }, [trackingIdFromUrl]);
   
   // Handle tracking ID input change
   const handleTrackingIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -61,6 +55,11 @@ export default function OrderTrackingPage() {
       return;
     }
     
+    if (phone.length !== 10) {
+      setError('Please enter the 10-digit phone number used for this order');
+      return;
+    }
+    
     fetchOrderDetails(trackingId);
   };
   
@@ -71,7 +70,7 @@ export default function OrderTrackingPage() {
     
     try {
       const trimmedId = id.trim();
-      const response = await fetch(`/api/checkout/track-order?tracking_id=${encodeURIComponent(trimmedId)}`);
+      const response = await fetch(`/api/checkout/track-order?tracking_id=${encodeURIComponent(trimmedId)}&phone=${phone}`);
       const data = await response.json();
       
       if (!data.success) {
@@ -137,6 +136,24 @@ export default function OrderTrackingPage() {
                 onChange={handleTrackingIdChange}
                 placeholder="e.g. ORD-123456"
                 className={`w-full p-2 border rounded-md ${error ? 'border-red-500' : 'border-gray-300'}`}
+              />
+            </div>
+            
+            <div className="flex-grow">
+              <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
+                Phone number used for the order
+              </label>
+              <input
+                type="tel"
+                id="phone"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value.replace(/\D/g, '').slice(-10));
+                  setError(null);
+                }}
+                placeholder="10-digit phone number"
+                autoComplete="tel-national"
+                className="w-full p-2 border border-gray-300 rounded-md"
               />
               {error && (
                 <p className="mt-1 text-sm text-red-500 flex items-center">

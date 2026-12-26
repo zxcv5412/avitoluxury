@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Order from '@/app/models/Order';
 import connectMongoDB from '@/app/lib/mongodb';
 import { isAdminRequest } from '@/app/lib/require-admin';
-import { cookies } from 'next/headers';
+import { getCustomerId } from '@/app/lib/customer-auth';
 import User from '@/app/models/User';
 import Cart from '@/app/models/Cart';
 import Product from '@/app/models/Product';
@@ -12,14 +12,10 @@ import { requireAdmin } from '@/app/lib/require-admin';
 // GET all orders
 export async function GET(request: Request) {
   try {
-    let userId = await getUserIdFromCookies();
-
-    // Only a verified admin JWT may use the admin view; a forged userData cookie may not.
-    if (await isAdminRequest(request)) {
-      userId = 'admin-bypass-user-id';
-    } else if (userId === 'admin-bypass-user-id') {
-      userId = null;
-    }
+    // Both checks read signed tokens; the editable userData cookie is never used
+    const userId = await isAdminRequest(request)
+      ? 'admin-bypass-user-id'
+      : await getCustomerId(request);
     
     if (!userId) {
       return NextResponse.json({ 
@@ -125,33 +121,10 @@ export async function POST(request: Request) {
   const denied = await requireAdmin(request);
   if (denied) return denied;
   try {
-    // Get user ID from cookies
-    const cookie = request.headers.get('cookie') || '';
-    const userDataCookieMatch = cookie.match(/userData=([^;]+)/);
-    
-    if (!userDataCookieMatch) {
-      console.error('Order API: No userData cookie found');
-      return NextResponse.json({ 
-        success: false, 
-        error: 'User not authenticated' 
-      }, { status: 401 });
-    }
-    
-    let userId;
-    try {
-      const parsedData = JSON.parse(decodeURIComponent(userDataCookieMatch[1]));
-      userId = parsedData.userId;
-      console.log('Order API: User ID from cookie:', userId);
-    } catch (err) {
-      console.error('Order API: Error parsing user data from cookie:', err);
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Invalid user data' 
-      }, { status: 401 });
-    }
+    const userId = await getCustomerId(request);
     
     if (!userId) {
-      console.error('Order API: No user ID found in cookie data');
+      console.error('Order API: No signed-in customer');
       return NextResponse.json({ 
         success: false, 
         error: 'User not authenticated' 
@@ -459,22 +432,6 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: (error as Error).message || 'Error updating order' }, { status: 500 });
   }
 }
-
-// Helper function to extract user ID from cookies
-const getUserIdFromCookies = async () => {
-  const cookieStore = await cookies();
-  const userData = cookieStore.get('userData');
-  
-  if (!userData) return null;
-  
-  try {
-    const parsedData = JSON.parse(userData.value);
-    return parsedData.userId;
-  } catch (err) {
-    console.error('Error parsing user data from cookie:', err);
-    return null;
-  }
-};
 
 // Generate a unique order ID
 const generateOrderId = () => {

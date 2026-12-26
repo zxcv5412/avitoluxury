@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import Order from '@/app/models/Order';
 import connectMongoDB from '@/app/lib/mongodb';
 import { isAdminRequest } from '@/app/lib/require-admin';
-import { cookies } from 'next/headers';
+import { getCustomerId } from '@/app/lib/customer-auth';
+import { phoneMatches } from '@/app/lib/order-access';
 
 // Function to generate invoice for delivered orders
 export async function GET(
@@ -14,64 +15,36 @@ export async function GET(
     const { id } = await params;
     console.log('Invoice API: Generating invoice for order ID:', id);
     
-    // Get user ID from cookies
-    let userId = await getUserIdFromCookies(request);
-
-    // Only a verified admin JWT may use the admin view; a forged userData cookie may not.
-    if (await isAdminRequest(request)) {
-      userId = 'admin-bypass-user-id';
-    } else if (userId === 'admin-bypass-user-id') {
-      userId = null;
-    }
+    // Three ways in: a signed-in admin, the phone number used for the order
+    // (for customers opening the SMS link), or the signed-in customer who owns it.
+    const isAdmin = await isAdminRequest(request);
+    const phone = new URL(request.url).searchParams.get('phone');
+    const userId = await getCustomerId(request);
     
-    // Check if this is a public access request (via URL parameter)
-    const url = new URL(request.url);
-    const isPublic = url.searchParams.get('public') === 'true';
-    
-    if (!userId && !isPublic) {
-      console.error('Invoice API: User not authenticated and not public access');
+    if (!isAdmin && !phone && !userId) {
       return NextResponse.json({ 
         success: false, 
-        error: 'User not authenticated' 
+        error: 'Enter the phone number used for this order' 
       }, { status: 401 });
     }
     
     await connectMongoDB();
     
-    // Create the query - for admin show any order, for regular users show only their orders
-    let query = {};
     const isObjectId = mongoose.Types.ObjectId.isValid(id);
-    if (userId === 'admin-bypass-user-id' || isPublic) {
-      // Admin or public access can view any order
-      query = {
-        $or: [
-          { trackingId: id },
-          { orderId: id },
-          ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(id) }] : [])
-        ]
-      };
-    } else if (userId) {
-      // Regular users can only view their own orders
-      query = {
-        user: userId,
-        $or: [
-          { trackingId: id },
-          { orderId: id },
-          ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(id) }] : [])
-        ]
-      };
-    } else {
-      // No user ID and not public - should not reach here due to earlier check
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Access denied' 
-      }, { status: 403 });
-    }
+    const query = {
+      ...(!isAdmin && !phone ? { user: userId } : {}),
+      $or: [
+        { trackingId: id },
+        { orderId: id },
+        ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(id) }] : [])
+      ]
+    };
     
     // Find the order
     const order = await Order.findOne(query).populate('user', 'name email');
     
-    if (!order) {
+    // Same answer for "no such order" and "wrong phone", so neither can be guessed
+    if (!order || (!isAdmin && phone && !phoneMatches(phone, order.shippingAddress?.phone, order.alternatePhone))) {
       console.error('Invoice API: Order not found with ID:', id);
       return NextResponse.json({ 
         success: false, 
@@ -80,7 +53,7 @@ export async function GET(
     }
     
     // Check if order is delivered - only generate invoice for delivered orders
-    if (order.status !== 'Delivered' && userId !== 'admin-bypass-user-id' && !isPublic) {
+    if (order.status !== 'Delivered' && !isAdmin && !phone) {
       console.error('Invoice API: Order is not delivered yet, current status:', order.status);
       return NextResponse.json({ 
         success: false, 
@@ -145,25 +118,3 @@ export async function GET(
     }, { status: 500 });
   }
 }
-
-// Helper function to extract user ID from cookies
-const getUserIdFromCookies = async (request: Request) => {
-  try {
-    const cookie = request.headers.get('cookie') || '';
-    console.log('Invoice API: Checking cookies for authentication');
-    
-    const userDataCookieMatch = cookie.match(/userData=([^;]+)/);
-    
-    if (!userDataCookieMatch) {
-      console.log('Invoice API: No userData cookie found');
-      return null;
-    }
-    
-    const userData = JSON.parse(decodeURIComponent(userDataCookieMatch[1]));
-    console.log('Invoice API: User authenticated with ID:', userData.userId);
-    return userData.userId;
-  } catch (err) {
-    console.error('Invoice API: Error parsing user data from cookie:', err);
-    return null;
-  }
-}; 

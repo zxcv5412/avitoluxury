@@ -3,6 +3,7 @@ import connectMongoDB from '@/app/lib/mongodb';
 import Cart from '@/app/models/Cart';
 import Product from '@/app/models/Product';
 import mongoose from 'mongoose';
+import { getCustomerId } from '@/app/lib/customer-auth';
 
 // Define types for cart items
 interface CartItem {
@@ -29,20 +30,6 @@ interface ProductDocument {
   images: { url: string }[];
   mainImage?: string;
 }
-
-// Helper function to extract user ID from cookies
-const getUserIdFromCookies = (cookie: string) => {
-  const userDataCookieMatch = cookie.match(/userData=([^;]+)/);
-  if (!userDataCookieMatch) return null;
-  
-  try {
-    const userData = JSON.parse(decodeURIComponent(userDataCookieMatch[1]));
-    return userData.userId;
-  } catch (err) {
-    console.error('Error parsing user data from cookie:', err);
-    return null;
-  }
-};
 
 // Helper function to create headers with cache control
 const createNoCacheHeaders = () => {
@@ -76,11 +63,9 @@ const getProductImageUrl = (product: any) => {
 // GET endpoint to fetch user's cart
 export async function GET(request: Request) {
   try {
-    // Get user ID from cookies
-    const cookie = request.headers.get('cookie') || '';
-    const isLoggedIn = cookie.includes('isLoggedIn=true');
+    const userId = await getCustomerId(request);
     
-    if (!isLoggedIn) {
+    if (!userId) {
       // For non-authenticated users, return an empty cart structure
       // The client will use localStorage for cart management
       return NextResponse.json({ 
@@ -95,31 +80,8 @@ export async function GET(request: Request) {
       });
     }
     
-    const userId = getUserIdFromCookies(cookie);
-    if (!userId) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'User data not found' 
-      }, { status: 401 });
-    }
-    
     // Connect to MongoDB
     await connectMongoDB();
-    
-    // Special handling for admin-bypass-user-id
-    if (userId === 'admin-bypass-user-id') {
-      console.log('Admin user detected, returning empty cart');
-      // For admin users, return an empty cart
-      return NextResponse.json({
-        success: true,
-        cart: {
-          items: [],
-          subtotal: 0
-        }
-      }, {
-        headers: createNoCacheHeaders()
-      });
-    }
     
     // For normal users, attempt to get real cart data
     console.log(`Fetching cart for user: ${userId}`);
@@ -172,22 +134,12 @@ export async function GET(request: Request) {
 // POST endpoint to add/update cart items
 export async function POST(request: Request) {
   try {
-    // Get user ID from cookies
-    const cookie = request.headers.get('cookie') || '';
-    const isLoggedIn = cookie.includes('isLoggedIn=true');
+    const userId = await getCustomerId(request);
     
-    if (!isLoggedIn) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Unauthorized - Please log in' 
-      }, { status: 401 });
-    }
-    
-    const userId = getUserIdFromCookies(cookie);
     if (!userId) {
       return NextResponse.json({ 
         success: false, 
-        error: 'User data not found' 
+        error: 'Unauthorized - Please log in' 
       }, { status: 401 });
     }
     
@@ -293,22 +245,12 @@ export async function POST(request: Request) {
 // DELETE endpoint to remove item from cart
 export async function DELETE(request: Request) {
   try {
-    // Get user ID from cookies
-    const cookie = request.headers.get('cookie') || '';
-    const isLoggedIn = cookie.includes('isLoggedIn=true');
+    const userId = await getCustomerId(request);
     
-    if (!isLoggedIn) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Unauthorized - Please log in' 
-      }, { status: 401 });
-    }
-    
-    const userId = getUserIdFromCookies(cookie);
     if (!userId) {
       return NextResponse.json({ 
         success: false, 
-        error: 'User data not found' 
+        error: 'Unauthorized - Please log in' 
       }, { status: 401 });
     }
     
@@ -381,22 +323,12 @@ export async function DELETE(request: Request) {
 // PUT endpoint to update the entire cart
 export async function PUT(request: Request) {
   try {
-    // Get user ID from cookies
-    const cookie = request.headers.get('cookie') || '';
-    const isLoggedIn = cookie.includes('isLoggedIn=true');
+    const userId = await getCustomerId(request);
     
-    if (!isLoggedIn) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Unauthorized - Please log in' 
-      }, { status: 401 });
-    }
-    
-    const userId = getUserIdFromCookies(cookie);
     if (!userId) {
       return NextResponse.json({ 
         success: false, 
-        error: 'User data not found' 
+        error: 'Unauthorized - Please log in' 
       }, { status: 401 });
     }
     

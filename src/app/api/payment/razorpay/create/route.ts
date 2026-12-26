@@ -19,20 +19,22 @@ export async function POST(request: NextRequest) {
     // Connect to database
     await connectToDatabase();
     
-    // Find order safely by _id, trackingId, or orderId
-    const isObjectId = mongoose.Types.ObjectId.isValid(orderId);
-    const order = await Order.findOne({
-      $or: [
-        ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(orderId) }] : []),
-        { trackingId: orderId },
-        { orderId }
-      ]
-    }).populate('user');
+    // Only the long database ID is accepted. Tracking IDs are short enough to guess.
+    const order = mongoose.Types.ObjectId.isValid(orderId)
+      ? await Order.findById(orderId)
+      : null;
     
     if (!order) {
       return NextResponse.json(
         { success: false, error: 'Order not found' },
         { status: 404 }
+      );
+    }
+    
+    if (order.isPaid) {
+      return NextResponse.json(
+        { success: false, error: 'This order is already paid' },
+        { status: 400 }
       );
     }
     
@@ -56,36 +58,38 @@ export async function POST(request: NextRequest) {
     // Calculate amount in paise (Razorpay expects amount in smallest currency unit)
     const amountInPaise = Math.round(order.totalPrice * 100);
     
-    // Create Razorpay order
-    const razorpayOrder = await razorpay.orders.create({
-      amount: amountInPaise,
-      currency: 'INR',
-      receipt: order._id.toString(),
-      notes: {
-        orderId: order._id.toString(),
-        trackingId: order.trackingId
-      }
-    });
+    // Each order keeps one Razorpay order for life. If a customer retries, or has
+    // two tabs open, whichever payment goes through still belongs to this order.
+    let razorpayOrderId = order.paymentResult?.razorpayOrderId;
     
-    // Update order with Razorpay order ID
-    order.paymentResult = {
-      ...order.paymentResult || {},
-      razorpayOrderId: razorpayOrder.id
-    };
+    if (!razorpayOrderId) {
+      const razorpayOrder = await razorpay.orders.create({
+        amount: amountInPaise,
+        currency: 'INR',
+        receipt: order._id.toString(),
+        notes: {
+          orderId: order._id.toString(),
+          trackingId: order.trackingId
+        }
+      });
+      
+      // Save it only if a simultaneous request has not saved one first
+      await Order.updateOne(
+        { _id: order._id, 'paymentResult.razorpayOrderId': null },
+        { $set: { 'paymentResult.razorpayOrderId': razorpayOrder.id } }
+      );
+      const saved = await Order.findById(order._id);
+      razorpayOrderId = saved?.paymentResult?.razorpayOrderId;
+    }
     
-    await order.save();
-    
-    // Return payment details
+    // Customer details are left out: the checkout page already has them
     return NextResponse.json({
       success: true,
       key_id,
-      amount: razorpayOrder.amount,
-      currency: razorpayOrder.currency,
-      razorpayOrderId: razorpayOrder.id,
-      orderId: order._id.toString(),
-      customerName: order.shippingAddress.fullName,
-      customerEmail: order.user?.email || '',
-      customerPhone: order.shippingAddress.phone
+      amount: amountInPaise,
+      currency: 'INR',
+      razorpayOrderId,
+      orderId: order._id.toString()
     });
     
   } catch (error) {

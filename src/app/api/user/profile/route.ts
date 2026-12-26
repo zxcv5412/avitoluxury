@@ -1,36 +1,14 @@
 import { NextResponse } from 'next/server';
 import connectMongoDB from '@/app/lib/mongodb';
 import User from '@/app/models/User';
+import { getCustomerId } from '@/app/lib/customer-auth';
 import mongoose from 'mongoose';
 import { setApiCookies } from '../../auth/cookies-util';
-
-// Helper function to extract user ID from cookies
-export async function getUserIdFromCookies(request: Request) {
-  try {
-    const cookie = request.headers.get('cookie') || '';
-    const userDataCookieMatch = cookie.match(/userData=([^;]+)/);
-    
-    if (!userDataCookieMatch) {
-      return null;
-    }
-    
-    // Properly decode the cookie value
-    const encodedUserData = userDataCookieMatch[1];
-    const decodedUserData = decodeURIComponent(encodedUserData);
-    const userData = JSON.parse(decodedUserData);
-    
-    return userData.userId;
-  } catch (err) {
-    console.error('Error parsing user data from cookie:', err);
-    return null;
-  }
-}
 
 // GET - Fetch user profile
 export async function GET(request: Request) {
   try {
-    // Get user ID from cookies
-    const userId = await getUserIdFromCookies(request);
+    const userId = await getCustomerId(request);
     
     if (!userId) {
       return NextResponse.json({ 
@@ -76,8 +54,7 @@ export async function GET(request: Request) {
 // PUT - Update user profile
 export async function PUT(request: Request) {
   try {
-    // Get user ID from cookies
-    const userId = await getUserIdFromCookies(request);
+    const userId = await getCustomerId(request);
     
     if (!userId) {
       return NextResponse.json({ 
@@ -120,7 +97,7 @@ export async function PUT(request: Request) {
     await user.save();
     
     // Create a token for the cookie update
-    const token = request.headers.get('cookie')?.match(/token=([^;]+)/)?.[1] || '';
+    const token = request.headers.get('cookie')?.match(/(?:^|;\s*)token=([^;]+)/)?.[1] || '';
     
     // Create response
     const response = NextResponse.json({

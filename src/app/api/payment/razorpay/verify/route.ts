@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { connectToDatabase } from '@/app/lib/db-connect';
 import Order from '@/app/models/Order';
 import Product from '@/app/models/Product';
-import crypto from 'crypto';
+import { checkRazorpayPayment } from '@/app/lib/razorpay-verify';
 import { sendOrderConfirmationEmail } from '@/app/lib/email-utils';
 import { sendOrderConfirmationSMS } from '@/app/lib/sms-utils';
 
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // Verify signature
+    // Check the payment is genuine and was made for this order
     const key_secret = process.env.RAZORPAY_KEY_SECRET;
     
     if (!key_secret) {
@@ -58,17 +58,26 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // Generate signature
-    const hmac = crypto.createHmac('sha256', key_secret);
-    hmac.update(`${razorpay_order_id}|${razorpay_payment_id}`);
-    const generatedSignature = hmac.digest('hex');
-    
-    // Compare signatures
-    if (generatedSignature !== razorpay_signature) {
+    const paymentError = checkRazorpayPayment(
+      order.paymentResult?.razorpayOrderId,
+      { razorpay_order_id, razorpay_payment_id, razorpay_signature },
+      key_secret
+    );
+
+    if (paymentError) {
       return NextResponse.json(
-        { success: false, error: 'Invalid payment signature' },
+        { success: false, error: paymentError },
         { status: 400 }
       );
+    }
+    
+    // Already confirmed (page refreshed or request repeated): don't email and SMS again
+    if (order.isPaid) {
+      return NextResponse.json({
+        success: true,
+        trackingId: order.trackingId,
+        totalAmount: order.totalPrice
+      });
     }
     
     // Update order
@@ -79,7 +88,7 @@ export async function POST(request: NextRequest) {
       id: razorpay_payment_id,
       status: 'completed',
       update_time: new Date().toISOString(),
-      razorpay_order_id,
+      razorpayOrderId: razorpay_order_id,
       razorpay_payment_id,
       razorpay_signature
     };

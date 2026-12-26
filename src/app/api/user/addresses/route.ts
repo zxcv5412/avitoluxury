@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import connectMongoDB from '@/app/lib/mongodb';
 import User from '@/app/models/User';
+import { getCustomerId } from '@/app/lib/customer-auth';
 
 // Remove all console.log statements
 // Replace them with a secure logging function if needed
@@ -20,16 +21,9 @@ export async function GET(request: Request) {
   try {
     secureLog('GET /api/user/addresses - Fetching addresses');
     
-    // Get session from cookies
-    const cookie = request.headers.get('cookie') || '';
-    secureLog('Cookie header present: ' + !!cookie);
+    const userId = await getCustomerId(request);
     
-    // Check for isLoggedIn cookie without assuming specific value
-    const isLoggedInCookie = cookie.match(/isLoggedIn=([^;]+)/);
-    secureLog('isLoggedIn cookie found: ' + !!isLoggedInCookie);
-    
-    if (!isLoggedInCookie) {
-      secureLog('User not logged in, returning 401');
+    if (!userId) {
       return NextResponse.json({ 
         success: false, 
         error: 'Unauthorized - Please log in' 
@@ -44,87 +38,35 @@ export async function GET(request: Request) {
       });
     }
     
-    // Find the userDataCookie to extract the user ID
-    const userDataCookieMatch = cookie.match(/userData=([^;]+)/);
-    secureLog('userData cookie match found: ' + !!userDataCookieMatch);
+    // Connect to MongoDB
+    secureLog('Connecting to MongoDB...');
+    await connectMongoDB();
+    secureLog('Connected to MongoDB');
     
-    if (!userDataCookieMatch) {
-      secureLog('No userData cookie found, returning 401');
+    // Find the user and get their addresses
+    secureLog('Finding user with ID: ' + userId);
+    const user = await User.findById(userId);
+    
+    if (!user) {
+      secureLog('User not found with ID: ' + userId);
       return NextResponse.json({ 
         success: false, 
-        error: 'User data not found in cookies' 
-      }, { status: 401 });
+        error: 'User not found' 
+      }, { status: 404 });
     }
     
-    try {
-      // Properly decode the cookie value
-      const encodedUserData = userDataCookieMatch[1];
-      secureLog('Encoded userData: ' + encodedUserData);
-      
-      // Handle URL-encoded JSON properly
-      const decodedUserData = decodeURIComponent(encodedUserData);
-      secureLog('Decoded userData: ' + decodedUserData);
-      
-      const userData = JSON.parse(decodedUserData);
-      secureLog('userData parsed successfully, userId: ' + userData.userId);
-      
-      const userId = userData.userId;
-      
-      if (!userId) {
-        secureLog('No userId found in userData');
-        return NextResponse.json({ 
-          success: false, 
-          error: 'User ID not found in cookie data' 
-        }, { status: 400 });
+    secureLog('User found, addresses count: ' + (user.addresses?.length || 0));
+    return NextResponse.json({
+      success: true,
+      addresses: user.addresses || []
+    }, {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+        'Surrogate-Control': 'no-store'
       }
-      
-      // Connect to MongoDB
-      secureLog('Connecting to MongoDB...');
-      await connectMongoDB();
-      secureLog('Connected to MongoDB');
-      
-      // Find the user and get their addresses
-      secureLog('Finding user with ID: ' + userId);
-      const user = await User.findById(userId);
-      
-      if (!user) {
-        secureLog('User not found with ID: ' + userId);
-        return NextResponse.json({ 
-          success: false, 
-          error: 'User not found' 
-        }, { status: 404 });
-      }
-      
-      secureLog('User found, addresses count: ' + (user.addresses?.length || 0));
-      return NextResponse.json({
-        success: true,
-        addresses: user.addresses || []
-      }, {
-        headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          'Pragma': 'no-cache',
-          'Expires': '0',
-          'Surrogate-Control': 'no-store'
-        }
-      });
-    } catch (err) {
-      console.error('Error processing user data from cookie:', err);
-      console.error('Error details:', err instanceof Error ? err.message : String(err));
-      
-      // Check if the error is a JSON parse error
-      if (err instanceof SyntaxError) {
-        console.error('JSON parse error with userData cookie');
-        return NextResponse.json({ 
-          success: false, 
-          error: 'Invalid user data format in cookie' 
-        }, { status: 400 });
-      }
-      
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Invalid user data in cookie' 
-      }, { status: 400 });
-    }
+    });
   } catch (error) {
     console.error('Error fetching addresses:', error);
     return NextResponse.json({ 
@@ -142,33 +84,10 @@ export async function GET(request: Request) {
   }
 }
 
-// Helper function to extract user ID from cookies
-export async function getUserIdFromCookies(request: Request) {
-  try {
-    const cookie = request.headers.get('cookie') || '';
-    const userDataCookieMatch = cookie.match(/userData=([^;]+)/);
-    
-    if (!userDataCookieMatch) {
-      return null;
-    }
-    
-    // Properly decode the cookie value
-    const encodedUserData = userDataCookieMatch[1];
-    const decodedUserData = decodeURIComponent(encodedUserData);
-    const userData = JSON.parse(decodedUserData);
-    
-    return userData.userId;
-  } catch (err) {
-    console.error('Error parsing user data from cookie:', err);
-    return null;
-  }
-}
-
 // POST endpoint to add a new address
 export async function POST(request: Request) {
   try {
-    // Get user ID from cookies
-    const userId = await getUserIdFromCookies(request);
+    const userId = await getCustomerId(request);
     
     if (!userId) {
       return NextResponse.json({ 
@@ -248,8 +167,7 @@ export async function POST(request: Request) {
 // DELETE endpoint to remove an address
 export async function DELETE(request: Request) {
   try {
-    // Get user ID from cookies
-    const userId = await getUserIdFromCookies(request);
+    const userId = await getCustomerId(request);
     
     if (!userId) {
       return NextResponse.json({ 
@@ -331,8 +249,7 @@ export async function DELETE(request: Request) {
 // PUT endpoint to update an address
 export async function PUT(request: Request) {
   try {
-    // Get user ID from cookies
-    const userId = await getUserIdFromCookies(request);
+    const userId = await getCustomerId(request);
     
     if (!userId) {
       return NextResponse.json({ 
