@@ -60,12 +60,13 @@ export default function CustomComboFloatingBar({
     };
   }, []);
 
-  // Calculate pricing
+  // Add up each scent's selling price, not its MRP: comparePrice is the sale
+  // price when it is set and lower than price. Must match getSellingPrice in
+  // api/checkout/create-order, which works out what the customer is charged.
   const totalBasePrice = selectedItems.reduce((sum, item) => {
-    const p = item.discountedPrice && item.discountedPrice > 0 
-      ? item.discountedPrice 
-      : (item.price || 49);
-    return sum + p;
+    const p = Number(item.price) || 0;
+    const cp = Number(item.comparePrice) || 0;
+    return sum + ((cp > 0 && cp < p ? cp : p) || 49);
   }, 0);
 
   // 15% discount applied when combo is complete

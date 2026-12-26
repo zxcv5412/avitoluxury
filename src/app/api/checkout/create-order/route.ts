@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       return cp > 0 && cp < p ? cp : p;
     };
 
-    // Custom 2ml 3-pack: sum of each fragrance's price (₹49 if missing), 15% off,
+    // Custom 2ml 3-pack: sum of each fragrance's selling price (₹49 if missing), 15% off,
     // matching CustomComboFloatingBar.
     const COMBO_SLOTS = 3;
     const COMBO_FALLBACK_ITEM_PRICE = 49;
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
               { status: 400 }
             );
           }
-          base += Number(bp.price) || COMBO_FALLBACK_ITEM_PRICE;
+          base += getSellingPrice(bp) || COMBO_FALLBACK_ITEM_PRICE;
         }
         const comboPrice = base - Math.round(base * COMBO_DISCOUNT);
         orderItems.push({
