@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Order from '@/app/models/Order';
 import connectMongoDB from '@/app/lib/mongodb';
 import { isAdminRequest } from '@/app/lib/require-admin';
-import { cookies } from 'next/headers';
+import { getCustomerId } from '@/app/lib/customer-auth';
 
 // Define a type for the order document
 type OrderDocument = {
@@ -64,15 +64,10 @@ export async function GET(
     const { id } = await params;
     console.log('Order API: Fetching order with ID:', id);
     
-    // Get user ID from cookies
-    let userId = await getUserIdFromCookies(request);
-
-    // Only a verified admin JWT may use the admin view; a forged userData cookie may not.
-    if (await isAdminRequest(request)) {
-      userId = 'admin-bypass-user-id';
-    } else if (userId === 'admin-bypass-user-id') {
-      userId = null;
-    }
+    // Both checks read signed tokens; the editable userData cookie is never used
+    const userId = await isAdminRequest(request)
+      ? 'admin-bypass-user-id'
+      : await getCustomerId(request);
     
     if (!userId) {
       console.error('Order API: User not authenticated');
@@ -197,31 +192,12 @@ export async function GET(
   }
 }
 
-// Helper function to extract user ID from cookies
-const getUserIdFromCookies = async (request: Request) => {
-  try {
-    const cookie = request.headers.get('cookie') || '';
-    const userDataCookieMatch = cookie.match(/userData=([^;]+)/);
-    
-    if (!userDataCookieMatch) {
-      return null;
-    }
-    
-    const userData = JSON.parse(decodeURIComponent(userDataCookieMatch[1]));
-    return userData.userId;
-  } catch (err) {
-    console.error('Error parsing user data from cookie:', err);
-    return null;
-  }
-};
-
 // Update order status
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const userId = await getUserIdFromCookies(request);
     const { id } = await params;
     
     // For order status updates, we might need admin privileges
@@ -254,14 +230,6 @@ export async function PUT(
         success: false, 
         error: 'Order not found' 
       }, { status: 404 });
-    }
-    
-    // If not admin, ensure user can only update their own orders
-    if (!isAdmin && order.user?._id?.toString() !== userId && order.user?.toString() !== userId) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Unauthorized to update this order' 
-      }, { status: 403 });
     }
     
     // Update fields if provided
